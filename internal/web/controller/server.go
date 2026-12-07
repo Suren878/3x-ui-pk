@@ -20,6 +20,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
@@ -259,6 +260,10 @@ func (a *ServerController) installXray(c *gin.Context) {
 // updater) overrides it for this run. The response's runId identifies this
 // update for a later getUpdateStatus poll.
 func (a *ServerController) updatePanel(c *gin.Context) {
+	if c.GetBool(session.PasskeyOnly) {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
 	devParam := c.PostForm("dev")
 	var runID int64
 	var err error

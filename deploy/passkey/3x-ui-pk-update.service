@@ -1,0 +1,11 @@
+[Unit]
+Description=Update the 3x-ui passkey fork from GHCR
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/3x-ui-pk/deploy/passkey
+ExecStart=/usr/bin/docker compose pull panel
+ExecStart=/usr/bin/docker compose up -d --no-deps --wait panel

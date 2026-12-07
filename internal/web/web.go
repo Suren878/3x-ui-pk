@@ -22,6 +22,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgnet"
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/eventbus"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/mtproto"
@@ -34,6 +35,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/locale"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/network"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/passkey"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/discord"
@@ -41,6 +43,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/wechat"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
@@ -179,7 +182,7 @@ func gateDatabaseJob(next cron.Job) cron.Job {
 	})
 }
 
-func (s *Server) initRouter() (*gin.Engine, error) {
+func (s *Server) initRouter(passkeyOrigin string) (*gin.Engine, error) {
 	if config.IsDebug() {
 		gin.SetMode(gin.DebugMode)
 	} else {
@@ -221,6 +224,18 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
+	var passkeys *passkey.Service
+	if passkeyOrigin != "" {
+		passkeys, err = passkey.New(passkeyOrigin, basePath)
+		if err != nil {
+			return nil, err
+		}
+		if pending, err := passkeys.PrepareSetup(database.GetDB()); err != nil {
+			return nil, fmt.Errorf("prepare passkey setup: %w", err)
+		} else if pending {
+			logger.Info("Owner setup URL is available in passkey-setup.url in the database directory")
+		}
+	}
 	assetsBasePath := basePath + "assets/"
 	engine.Use(controller.CaptureInboundPeerExportWriter(basePath))
 	// The bundles are served below from a gzip copy made once per file: compressing them
@@ -232,7 +247,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	sessionOptions := sessions.Options{
 		Path:     basePath,
 		HttpOnly: true,
-		Secure:   directHTTPS,
+		Secure:   directHTTPS || passkeys != nil,
 		SameSite: http.SameSiteLaxMode,
 	}
 	if sessionMaxAge, err := s.settingService.GetSessionMaxAge(); err == nil && sessionMaxAge > 0 {
@@ -242,6 +257,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	engine.Use(sessions.Sessions("3x-ui", store))
 	engine.Use(func(c *gin.Context) {
 		c.Set("base_path", basePath)
+		c.Set(session.PasskeyOnly, passkeys != nil)
 	})
 	engine.Use(func(c *gin.Context) {
 		uri := c.Request.RequestURI
@@ -276,6 +292,9 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	controller.SetDistFS(distFS)
 
 	g := engine.Group(basePath)
+	if passkeys != nil {
+		passkeys.Register(g, func(c *gin.Context) string { return c.RemoteIP() })
+	}
 	g.GET("/manifest.webmanifest", controller.ServePWAManifest)
 	g.GET("/pwa-register.js", controller.ServePWARegister)
 	g.GET("/service-worker.js", controller.ServePWAServiceWorker)
@@ -343,6 +362,11 @@ const (
 // startTask schedules background jobs (Xray checks, traffic jobs, cron
 // jobs) which the panel relies on for periodic maintenance and monitoring.
 func (s *Server) startTask(restartXray bool, loc *time.Location) {
+	_, _ = s.cron.AddFunc("@every 1m", func() {
+		if err := passkey.Cleanup(database.GetDB(), time.Now().UTC()); err != nil {
+			logger.Warning("passkey cleanup:", err)
+		}
+	})
 	if restartXray {
 		err := s.xrayService.RestartXrayFrom(true, service.XrayOriginPanelStartup)
 		if err != nil {
@@ -562,6 +586,10 @@ func (s *Server) StartPanelOnly() (err error) {
 }
 
 func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
+	passkeyOrigin := os.Getenv("XUI_PASSKEY_ORIGIN")
+	if passkeyOrigin == "" {
+		return errors.New("XUI_PASSKEY_ORIGIN is required for the passkey panel")
+	}
 	// This is an anonymous function, no function name
 	defer func() {
 		if err != nil {
@@ -609,7 +637,7 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 		return tls.X509KeyPair(ck.CertPEM, ck.KeyPEM)
 	})
 
-	engine, err := s.initRouter()
+	engine, err := s.initRouter(passkeyOrigin)
 	if err != nil {
 		return err
 	}
@@ -625,6 +653,12 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 	listen, err := s.settingService.GetListen()
 	if err != nil {
 		return err
+	}
+	if override := os.Getenv("XUI_PASSKEY_LISTEN"); override != "" {
+		if net.ParseIP(override) == nil {
+			return errors.New("XUI_PASSKEY_LISTEN must be an IP address")
+		}
+		listen = override
 	}
 	port, err := s.settingService.GetListenPort()
 	if err != nil {

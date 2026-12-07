@@ -323,7 +323,7 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
       {messageContextHolder}
       {modalContextHolder}
       <Tabs
-        defaultActiveKey="1"
+        defaultActiveKey={window.X_UI_PASSKEY_ONLY ? '3' : '1'}
         items={[
           {
             key: '1',
@@ -480,7 +480,7 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
               </>
             ),
           },
-        ]}
+        ].filter((tab) => !window.X_UI_PASSKEY_ONLY || (tab.key !== '1' && tab.key !== '2'))}
       />
 
       <Modal

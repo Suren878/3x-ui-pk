@@ -82,11 +82,20 @@ func (a *IndexController) index(c *gin.Context) {
 		c.Redirect(http.StatusTemporaryRedirect, c.GetString("base_path")+"panel/")
 		return
 	}
+	if c.GetBool(session.PasskeyOnly) {
+		c.Header("Cache-Control", "no-store")
+		c.Redirect(http.StatusSeeOther, c.GetString("base_path")+"passkeys/sign-in")
+		return
+	}
 	serveDistPage(c, "login.html")
 }
 
 // login handles user authentication and session creation.
 func (a *IndexController) login(c *gin.Context) {
+	if c.GetBool(session.PasskeyOnly) {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
 	var form LoginForm
 
 	if err := c.ShouldBind(&form); err != nil {
@@ -194,6 +203,10 @@ func (a *IndexController) csrfToken(c *gin.Context) {
 
 // getTwoFactorEnable retrieves the current status of two-factor authentication.
 func (a *IndexController) getTwoFactorEnable(c *gin.Context) {
+	if c.GetBool(session.PasskeyOnly) {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
 	status, err := a.settingService.GetTwoFactorEnable()
 	jsonObj(c, status, err)
 }

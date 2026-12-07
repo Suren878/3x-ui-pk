@@ -844,7 +844,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
             </>
           ),
         },
-      ]}
+      ].filter((tab) => !window.X_UI_PASSKEY_ONLY || tab.key !== '6')}
     />
   );
 }

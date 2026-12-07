@@ -1,0 +1,67 @@
+:root {
+  color-scheme: light dark;
+  font: 16px system-ui, sans-serif;
+  --canvas: #f3f5f8;
+  --surface: #fff;
+  --text: #172230;
+  --muted: #526174;
+  --line: #dce3eb;
+  --primary: #185bd1;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #111820;
+    --surface: #18212d;
+    --text: #ecf2fa;
+    --muted: #acbbcd;
+    --line: #344154;
+    --primary: #296bdc;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--canvas);
+  color: var(--text);
+  display: grid;
+  place-content: center;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 24px;
+  grid-template-columns: minmax(0, 32rem);
+}
+body[data-mode="users"] { place-content: start center; padding-top: clamp(24px, 8vh, 80px); }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: clamp(22px, 6vw, 40px);
+  box-shadow: 0 16px 48px #101e3310;
+}
+.login { max-width: 25rem; width: 100%; justify-self: center; }
+.brand { color: var(--muted); font-weight: 650; }
+h1 { margin: 12px 0 24px; font-size: clamp(1.7rem, 5vw, 2.2rem); letter-spacing: -.035em; }
+button, input { font: inherit; border-radius: 9px; padding: 10px 12px; min-height: 44px; }
+button { border: 0; background: var(--primary); color: #fff; cursor: pointer; font-weight: 600; }
+button:hover { filter: brightness(1.1); }
+button:disabled { opacity: .6; cursor: wait; }
+.login button { width: 100%; }
+input { border: 1px solid var(--line); background: var(--canvas); color: var(--text); min-width: 0; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid #6d9cff; outline-offset: 3px; }
+header, .row, li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+header { margin: 12px 0 18px; }
+header h1 { margin: 0; }
+#add { width: 44px; font-size: 1.4rem; line-height: 1; }
+.back { color: var(--muted); text-underline-offset: 3px; }
+label { display: block; font-size: .9rem; font-weight: 600; margin-bottom: 6px; }
+.row input { flex: 1; }
+.row { flex-wrap: wrap; }
+.row input { min-width: min(12rem, 100%); }
+form, #invite-result { margin-bottom: 18px; }
+ul { border-top: 1px solid var(--line); margin: 0; padding: 0; list-style: none; }
+li { border-bottom: 1px solid var(--line); padding: 13px 0; overflow-wrap: anywhere; }
+li:last-child { border-bottom: 0; }
+li strong { min-width: 0; }
+.muted, li span, #status { color: var(--muted); font-size: .9rem; }
+li span { flex-shrink: 0; max-width: 55%; text-align: right; }
+#status { min-height: 1.4em; text-align: center; margin: 14px 0 0; }

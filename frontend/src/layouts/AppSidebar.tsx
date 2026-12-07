@@ -28,6 +28,7 @@ import {
   SettingOutlined,
   SunOutlined,
   TelegramFilled,
+  UserOutlined,
   WechatOutlined,
 } from '@ant-design/icons';
 
@@ -47,6 +48,7 @@ const SHORTCUT_MODIFIER = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent) ? '�
 const DOCS_URL = 'https://docs.sanaei.dev/';
 const REPO_URL = 'https://github.com/MHSanaei/3x-ui';
 const LOGOUT_KEY = '__logout__';
+const PASSKEY_USERS_KEY = '__passkey_users__';
 const RAIL_WIDTH = 72;
 const SIDER_WIDTH = 220;
 const SIDEBAR_PINNED_KEY = 'sidebar-pinned';
@@ -88,7 +90,7 @@ function VersionBadge({ version, collapsed }: { version: string; collapsed?: boo
   const label = formatPanelVersion(version);
   return (
     <a
-      href={REPO_URL}
+      href={window.X_UI_PASSKEY_ONLY ? 'https://github.com/Suren878/3x-ui-pk' : REPO_URL}
       target="_blank"
       rel="noopener noreferrer"
       className="sider-version"
@@ -155,7 +157,7 @@ function saveSidebarPinned(pinned: boolean) {
 }
 
 export default function AppSidebar() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { mode, isDark, isUltra, cycleTheme: advanceTheme } = useTheme();
   const { open: openCommandPalette } = useCommandPalette();
   const navigate = useNavigate();
@@ -195,17 +197,23 @@ export default function AppSidebar() {
 
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
   const panelVersion = window.X_UI_CUR_VER || '';
+  const usersTitle = i18n?.language?.startsWith('ru') ? 'Пользователи' : 'Users';
 
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [
-      ...PANEL_ROUTES.map((route) => ({
+      ...PANEL_ROUTES.filter(
+        (route) => !window.X_UI_PASSKEY_ONLY || window.X_UI_PASSKEY_OWNER || route.path === '/',
+      ).map((route) => ({
         key: route.path,
         icon: route.icon,
         title: t(route.titleKey),
       })),
+      ...(window.X_UI_PASSKEY_OWNER
+        ? [{ key: PASSKEY_USERS_KEY, icon: UserOutlined, title: usersTitle }]
+        : []),
       { key: LOGOUT_KEY, icon: LogoutOutlined, title: t('logout') },
     ],
-    [t],
+    [t, usersTitle],
   );
 
   const navItems = useMemo(() => tabs.filter((tab) => tab.key !== LOGOUT_KEY), [tabs]);
@@ -334,6 +342,10 @@ export default function AppSidebar() {
       if (key === LOGOUT_KEY) {
         await HttpUtil.post('/logout');
         window.location.href = window.X_UI_BASE_PATH || '/';
+        return;
+      }
+      if (key === PASSKEY_USERS_KEY) {
+        window.location.assign(`${window.X_UI_BASE_PATH || '/'}passkeys/users`);
         return;
       }
       navigate(key);

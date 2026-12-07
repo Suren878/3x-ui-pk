@@ -16,15 +16,26 @@ import (
 const (
 	loginUserKey      = "LOGIN_USER"
 	loginEpochKey     = "LOGIN_EPOCH"
+	passkeyUserKey    = "PASSKEY_USER"
 	apiAuthUserKey    = "api_auth_user"
 	sessionCookieName = "3x-ui"
 )
+
+const PasskeyOnly = "passkey_only"
 
 func init() {
 	gob.Register(model.User{})
 }
 
 func SetLoginUser(c *gin.Context, user *model.User) error {
+	return setLoginUser(c, user, "")
+}
+
+func SetPasskeyLogin(c *gin.Context, user *model.User, passkeyID string) error {
+	return setLoginUser(c, user, passkeyID)
+}
+
+func setLoginUser(c *gin.Context, user *model.User, passkeyID string) error {
 	if user == nil {
 		return nil
 	}
@@ -34,7 +45,15 @@ func SetLoginUser(c *gin.Context, user *model.User) error {
 	s.Clear()
 	s.Set(loginUserKey, user.Id)
 	s.Set(loginEpochKey, user.LoginEpoch)
+	if passkeyID != "" {
+		s.Set(passkeyUserKey, passkeyID)
+	}
 	return s.Save()
+}
+
+func PasskeyUserID(c *gin.Context) string {
+	id, _ := sessions.Default(c).Get(passkeyUserKey).(string)
+	return id
 }
 
 func SetAPIAuthUser(c *gin.Context, user *model.User) {
@@ -53,6 +72,9 @@ func GetLoginUser(c *gin.Context) *model.User {
 	s := sessions.Default(c)
 	obj := s.Get(loginUserKey)
 	if obj == nil {
+		return nil
+	}
+	if c.GetBool(PasskeyOnly) && !activePasskey(c) {
 		return nil
 	}
 	userID, ok := sessionUserID(obj)
@@ -89,6 +111,19 @@ func GetLoginUser(c *gin.Context) *model.User {
 		return nil
 	}
 	return user
+}
+
+func activePasskey(c *gin.Context) bool {
+	if active, checked := c.Get("active_passkey"); checked {
+		return active == true
+	}
+	id := PasskeyUserID(c)
+	var count int64
+	db := database.GetDB()
+	active := id != "" && db != nil && db.Model(&model.PanelPasskey{}).
+		Where("id = ? AND credential_id IS NOT NULL", id).Count(&count).Error == nil && count == 1
+	c.Set("active_passkey", active)
+	return active
 }
 
 func sessionEpochMatches(cookieVal any, userEpoch int64) bool {
@@ -169,7 +204,7 @@ func ClearSession(c *gin.Context) error {
 	if cookiePath == "" {
 		cookiePath = "/"
 	}
-	secure := c.Request.TLS != nil
+	secure := c.Request.TLS != nil || c.GetBool(PasskeyOnly)
 	s.Options(sessions.Options{
 		Path:     cookiePath,
 		MaxAge:   -1,

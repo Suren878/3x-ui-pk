@@ -203,6 +203,10 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 
 // updateUser updates the current user's username and password.
 func (a *SettingController) updateUser(c *gin.Context) {
+	if c.GetBool(session.PasskeyOnly) {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
 	form := &updateUserForm{}
 	err := c.ShouldBind(form)
 	if err != nil {

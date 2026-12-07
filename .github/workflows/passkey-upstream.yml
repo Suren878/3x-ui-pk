@@ -1,0 +1,120 @@
+name: Publish passkey fork
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '24 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: passkey-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Suren878/3x-ui-pk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/suren878/3x-ui-pk
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge the current stable upstream release
+        id: source
+        run: |
+          set -euo pipefail
+          previous=$(git rev-parse HEAD)
+          upstream_tag=$(gh api repos/MHSanaei/3x-ui/releases/latest --jq .tag_name)
+          [[ "$upstream_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch --no-tags https://github.com/MHSanaei/3x-ui.git "refs/tags/$upstream_tag"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-edit FETCH_HEAD
+          revision=$(git rev-parse HEAD)
+          printf 'revision=%s\nprevious=%s\n' "$revision" "$previous" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Check whether this revision has already been published
+        id: published
+        env:
+          REVISION: ${{ steps.source.outputs.revision }}
+          PREVIOUS: ${{ steps.source.outputs.previous }}
+        run: |
+          set -euo pipefail
+          latest=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{json .Manifest.Digest}}' 2>/dev/null || true)
+          image=$(docker buildx imagetools inspect "$IMAGE:sha-$REVISION" --format '{{json .Manifest.Digest}}' 2>/dev/null || true)
+          if [[ "$PREVIOUS" == "$REVISION" && -n "$image" && "$image" == "$latest" ]]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-go@v7
+        if: steps.published.outputs.ready != 'true'
+        with:
+          go-version-file: go.mod
+
+      - name: Test the merged source
+        if: steps.published.outputs.ready != 'true'
+        run: |
+          mkdir -p internal/web/dist
+          touch internal/web/dist/.gitkeep
+          go test ./internal/web/passkey ./internal/web/session ./internal/web/controller ./internal/web ./internal/database
+
+      - uses: docker/setup-qemu-action@v4
+        if: steps.published.outputs.ready != 'true'
+
+      - name: Build and publish the tested revision
+        if: steps.published.outputs.ready != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ env.IMAGE }}:sha-${{ steps.source.outputs.revision }}
+          labels: org.opencontainers.image.source=https://github.com/Suren878/3x-ui-pk
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke-test first startup of the image
+        if: steps.published.outputs.ready != 'true'
+        env:
+          REVISION: ${{ steps.source.outputs.revision }}
+        run: |
+          set -euo pipefail
+          container=$(docker run --rm -d -p 127.0.0.1:2053:2053 \
+            -e XUI_PASSKEY_ORIGIN=https://panel.example.net -e XUI_ENABLE_FAIL2BAN=false \
+            "$IMAGE:sha-$REVISION")
+          trap 'docker logs "$container"; docker stop "$container"' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 2 --max-time 5 -fsS \
+            http://127.0.0.1:2053/passkeys/sign-in > "$RUNNER_TEMP/passkey-sign-in.html"
+          grep -q 'Sign in with a passkey' "$RUNNER_TEMP/passkey-sign-in.html"
+          docker exec "$container" test -s /etc/x-ui/passkey-setup.url
+
+      - name: Advance the fork and promote the image
+        if: steps.published.outputs.ready != 'true'
+        env:
+          REVISION: ${{ steps.source.outputs.revision }}
+          PREVIOUS: ${{ steps.source.outputs.previous }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          [[ "$(git rev-parse FETCH_HEAD)" == "$PREVIOUS" ]]
+          if [[ "$REVISION" != "$PREVIOUS" ]]; then
+            git push origin HEAD:refs/heads/main
+          fi
+          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:sha-$REVISION"

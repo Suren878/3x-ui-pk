@@ -13,6 +13,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/passkey"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 )
 
@@ -137,6 +138,12 @@ func serveDistPage(c *gin.Context, name string) {
 		escapedVer := jsEscape.Replace(config.GetPanelVersion())
 		script += `;window.X_UI_CUR_VER="` + escapedVer + `"`
 		script += `;window.X_UI_DB_TYPE="` + config.GetDBKind() + `"`
+		if c.GetBool(session.PasskeyOnly) {
+			script += `;window.X_UI_PASSKEY_ONLY=true`
+			if session.PasskeyUserID(c) == passkey.OwnerID {
+				script += `;window.X_UI_PASSKEY_OWNER=true`
+			}
+		}
 	}
 	script += `;</script>`
 	inject := []byte(script)

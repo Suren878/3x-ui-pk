@@ -1,0 +1,34 @@
+services:
+  panel:
+    image: ${PANEL_IMAGE:-ghcr.io/suren878/3x-ui-pk:latest}
+    network_mode: host
+    restart: unless-stopped
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      XUI_PASSKEY_ORIGIN: https://${PANEL_DOMAIN:?Set PANEL_DOMAIN in .env}
+      XUI_PASSKEY_LISTEN: 127.0.0.1
+      XUI_PORT: ${PANEL_INTERNAL_PORT:-2053}
+    volumes:
+      - ./db:/etc/x-ui
+    healthcheck:
+      test: [CMD-SHELL, 'curl -sS -o /dev/null http://127.0.0.1:$${XUI_PORT}/']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  caddy:
+    image: caddy:2-alpine
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      PANEL_DOMAIN: ${PANEL_DOMAIN:?Set PANEL_DOMAIN in .env}
+      PANEL_INTERNAL_PORT: ${PANEL_INTERNAL_PORT:-2053}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

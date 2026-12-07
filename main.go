@@ -113,23 +113,18 @@ func runWebServer() {
 		log.Fatalf("Error initializing node-token encryption: %v", err)
 	}
 
-	var username, password string
 	lease, err := openPanelDatabase(func(db *gorm.DB) error {
 		if err := recoverPendingPostgresRestore(db); err != nil {
 			return fmt.Errorf("finish PostgreSQL restore: %w", err)
 		}
-		// The startup log is the one place the operator reads the first login.
-		var err error
-		username, password, err = database.EnsureFirstUser()
+		// The workspace identity is still used by upstream panel services.
+		_, _, err := database.EnsureFirstUser()
 		return err
 	})
 	if err != nil {
 		log.Fatalf("Error initializing database: %v", err)
 	}
 	defer closePanelDatabase(lease)
-	if password != "" {
-		log.Printf("No panel user existed, so one was generated. Username: %s  Password: %s  (shown once; change it in Panel Settings)", username, password)
-	}
 	lockCtx, cancelLock := context.WithTimeout(context.Background(), database.MaintenanceWait)
 	err = lease.SetExclusive(lockCtx, false)
 	cancelLock()

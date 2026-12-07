@@ -12,6 +12,7 @@ on:
 
 jobs:
   build:
+    if: github.repository != 'Suren878/3x-ui-pk'
     runs-on: ubuntu-latest
 
     steps:
