@@ -13,12 +13,11 @@ const EN = {
   name: 'Name',
   namePlaceholder: 'e.g. Anna',
   role: 'Role',
-  owner: 'Creator',
+  owner: 'Owner',
   admin: 'Administrator',
   manager: 'Manager',
   adminHint: 'Works with the panel and manages users.',
   managerHint: 'Works with the panel and VPN clients.',
-  you: 'You',
   until: (date: string) => `until ${date}`,
   expires: 'Expires',
   createLink: 'Create link',
@@ -29,9 +28,9 @@ const EN = {
   deleteUserHint: 'Their passkey stops working at once.',
   cancelInvite: (name: string) => `Cancel the invitation for «${name}»?`,
   cancelInviteHint: 'The link will stop working.',
-  roleChanged: 'Role changed',
+  saved: 'Saved',
   deleted: 'Deleted',
-  forbidden: 'Only the creator and administrators can manage users.',
+  forbidden: 'Only the owner and administrators can manage users.',
 };
 
 const RU: typeof EN = {
@@ -47,12 +46,11 @@ const RU: typeof EN = {
   name: 'Имя',
   namePlaceholder: 'Например, Анна',
   role: 'Роль',
-  owner: 'Создатель',
+  owner: 'Владелец',
   admin: 'Администратор',
   manager: 'Менеджер',
   adminHint: 'Работает с панелью и управляет пользователями.',
   managerHint: 'Работает с панелью и VPN-клиентами.',
-  you: 'Вы',
   until: (date: string) => `до ${date}`,
   expires: 'Срок действия',
   createLink: 'Создать ссылку',
@@ -63,9 +61,9 @@ const RU: typeof EN = {
   deleteUserHint: 'Его ключ доступа сразу перестанет работать.',
   cancelInvite: (name: string) => `Отменить приглашение для «${name}»?`,
   cancelInviteHint: 'Ссылка перестанет работать.',
-  roleChanged: 'Роль изменена',
+  saved: 'Сохранено',
   deleted: 'Удалено',
-  forbidden: 'Управлять пользователями могут только создатель и администраторы.',
+  forbidden: 'Управлять пользователями могут только владелец и администраторы.',
 };
 
 export type UsersText = typeof EN;

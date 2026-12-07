@@ -105,6 +105,18 @@ func TestPasskeyUserManagementRoles(t *testing.T) {
 			t.Fatalf("invite %s: role = %q, err = %v", name, invite.Role, err)
 		}
 	}
+	manager("accounts/admin/name", `{"name":"Denied"}`, http.StatusForbidden)
+	admin("accounts/owner/name", `{"name":"Taken over"}`, http.StatusForbidden)
+	admin("accounts/manager/name", `{"name":"   "}`, http.StatusBadRequest)
+	admin("accounts/missing/name", `{"name":"Nobody"}`, http.StatusNotFound)
+	admin("accounts/manager/name", `{"name":" Renamed manager "}`, http.StatusNoContent)
+	owner("accounts/owner/name", `{"name":"Renamed owner"}`, http.StatusNoContent)
+	for id, name := range map[string]string{OwnerID: "Renamed owner", "manager": "Renamed manager"} {
+		var renamed model.PanelPasskey
+		if err := db.First(&renamed, "id = ?", id).Error; err != nil || renamed.Name != name {
+			t.Fatalf("rename %s: name = %q, err = %v", id, renamed.Name, err)
+		}
+	}
 	admin("accounts/manager/role", `{"role":"admin"}`, http.StatusNoContent)
 	manager("accounts", "", http.StatusOK)
 	owner("accounts/manager/role", `{"role":"manager"}`, http.StatusNoContent)

@@ -178,31 +178,40 @@ export default function UsersPage() {
   }, [invited, messageApi, t]);
 
   const [editing, setEditing] = useState<Account | null>(null);
-  const [editRole, setEditRole] = useState<AssignableRole>('manager');
+  const [editName, setEditName] = useState('');
+  const [editRole, setEditRole] = useState<Role>('manager');
 
-  const roleMut = useMutation({
-    mutationFn: ({ account, role }: { account: Account; role: AssignableRole }) =>
-      postPasskeys(`accounts/${encodeURIComponent(account.id)}/role`, { role }),
-    onSuccess: async (_res, { account }) => {
-      if (account.current) {
+  const saveMut = useMutation({
+    mutationFn: async ({ account, name, role }: { account: Account; name: string; role: Role }) => {
+      const path = `accounts/${encodeURIComponent(account.id)}`;
+      if (name !== account.name) await postPasskeys(`${path}/name`, { name });
+      if (role !== account.role) await postPasskeys(`${path}/role`, { role });
+    },
+    onSuccess: async (_res, { account, role }) => {
+      // A user who changes their own role may lose this page, so they go back to the panel.
+      if (account.current && role !== account.role) {
         window.location.replace(panelHome);
         return;
       }
       setEditing(null);
-      messageApi.success(text.roleChanged);
+      messageApi.success(text.saved);
       await refresh();
     },
-    onError: () => messageApi.error(t('somethingWentWrong')),
+    onError: () => {
+      messageApi.error(t('somethingWentWrong'));
+      void refresh();
+    },
   });
 
   const saveEdit = useCallback(() => {
-    if (!editing || roleMut.isPending) return;
-    if (editRole === editing.role) {
+    const name = editName.trim();
+    if (!editing || !name || saveMut.isPending) return;
+    if (name === editing.name && editRole === editing.role) {
       setEditing(null);
       return;
     }
-    roleMut.mutate({ account: editing, role: editRole });
-  }, [editing, editRole, roleMut]);
+    saveMut.mutate({ account: editing, name, role: editRole });
+  }, [editing, editName, editRole, saveMut]);
 
   const onDelete = useCallback(
     (account: Account) => {
@@ -232,14 +241,19 @@ export default function UsersPage() {
     [modal, text, t, messageApi, refresh],
   );
 
+  // The owner's account is off limits to administrators; the owner may only rename it.
+  const canEdit = (account: Account) => account.role !== 'owner' || !!account.current;
+  const canDelete = (account: Account) => account.role !== 'owner';
+
   const onRowAction = useCallback(
     (key: RowAction, account: Account) => {
-      if (account.role === 'owner') return;
       if (key === 'delete') {
-        onDelete(account);
+        if (account.role !== 'owner') onDelete(account);
         return;
       }
-      setEditRole(account.role === 'admin' ? 'admin' : 'manager');
+      if (account.role === 'owner' && !account.current) return;
+      setEditName(account.name);
+      setEditRole(account.role);
       setEditing(account);
     },
     [onDelete],
@@ -247,15 +261,28 @@ export default function UsersPage() {
 
   const rowMenu = (account: Account, withEdit: boolean): MenuProps => ({
     items: [
-      ...(withEdit ? [{ key: 'edit', icon: <EditOutlined aria-hidden />, label: t('edit') }] : []),
-      account.status === 'pending'
-        ? {
-            key: 'delete',
-            icon: <CloseCircleOutlined aria-hidden />,
-            danger: true,
-            label: text.cancelInviteAction,
-          }
-        : { key: 'delete', icon: <DeleteOutlined aria-hidden />, danger: true, label: t('delete') },
+      ...(withEdit && canEdit(account)
+        ? [{ key: 'edit', icon: <EditOutlined aria-hidden />, label: t('edit') }]
+        : []),
+      ...(!canDelete(account)
+        ? []
+        : account.status === 'pending'
+          ? [
+              {
+                key: 'delete',
+                icon: <CloseCircleOutlined aria-hidden />,
+                danger: true,
+                label: text.cancelInviteAction,
+              },
+            ]
+          : [
+              {
+                key: 'delete',
+                icon: <DeleteOutlined aria-hidden />,
+                danger: true,
+                label: t('delete'),
+              },
+            ]),
     ],
     onClick: ({ key }) => onRowAction(key as RowAction, account),
   });
@@ -292,16 +319,7 @@ export default function UsersPage() {
       </Typography.Text>
     ) : null;
 
-  const nameCell = (row: Account) => (
-    <span className="users-name-cell">
-      <span className="users-name">{row.name}</span>
-      {row.current && (
-        <Tag color="blue" bordered={false} style={{ marginInlineEnd: 0 }}>
-          {text.you}
-        </Tag>
-      )}
-    </span>
-  );
+  const nameCell = (row: Account) => <span className="users-name">{row.name}</span>;
 
   const columns: TableColumnType<Account>[] = [
     {
@@ -309,32 +327,29 @@ export default function UsersPage() {
       key: 'action',
       align: 'center',
       width: 70,
-      render: (_v, row) => {
-        const locked = row.role === 'owner';
-        return (
-          <div className="users-action-buttons">
+      render: (_v, row) => (
+        <div className="users-action-buttons">
+          <Button
+            type="text"
+            size="small"
+            style={{ fontSize: 16 }}
+            icon={<EditOutlined aria-hidden />}
+            aria-label={`${t('edit')}: ${row.name}`}
+            disabled={!canEdit(row)}
+            onClick={() => onRowAction('edit', row)}
+          />
+          <Dropdown trigger={['click']} menu={rowMenu(row, false)} disabled={!canDelete(row)}>
             <Button
               type="text"
               size="small"
               style={{ fontSize: 16 }}
-              icon={<EditOutlined aria-hidden />}
-              aria-label={`${t('edit')}: ${row.name}`}
-              disabled={locked}
-              onClick={() => onRowAction('edit', row)}
+              icon={<MoreOutlined aria-hidden />}
+              aria-label={`${t('more')}: ${row.name}`}
+              disabled={!canDelete(row)}
             />
-            <Dropdown trigger={['click']} menu={rowMenu(row, false)} disabled={locked}>
-              <Button
-                type="text"
-                size="small"
-                style={{ fontSize: 16 }}
-                icon={<MoreOutlined aria-hidden />}
-                aria-label={`${t('more')}: ${row.name}`}
-                disabled={locked}
-              />
-            </Dropdown>
-          </div>
-        );
-      },
+          </Dropdown>
+        </div>
+      ),
     },
     {
       title: text.name,
@@ -500,7 +515,7 @@ export default function UsersPage() {
                                 <div key={row.id} className="users-card">
                                   <div className="users-card-head">
                                     {nameCell(row)}
-                                    {row.role !== 'owner' && (
+                                    {canEdit(row) && (
                                       <Dropdown
                                         trigger={['click']}
                                         placement="bottomRight"
@@ -632,7 +647,8 @@ export default function UsersPage() {
           }
           okText={t('save')}
           cancelText={t('cancel')}
-          confirmLoading={roleMut.isPending}
+          okButtonProps={{ disabled: editName.trim() === '' }}
+          confirmLoading={saveMut.isPending}
           onOk={saveEdit}
           onCancel={() => setEditing(null)}
           destroyOnHidden
@@ -640,21 +656,35 @@ export default function UsersPage() {
           {editing && (
             <Form layout="vertical">
               <Form.Item label={text.name} htmlFor={`${uid}-edit-name`}>
-                <Input id={`${uid}-edit-name`} value={editing.name} disabled />
-              </Form.Item>
-              <Form.Item
-                label={text.role}
-                htmlFor={`${uid}-edit-role`}
-                extra={editRole === 'admin' ? text.adminHint : text.managerHint}
-                style={{ marginBottom: 0 }}
-              >
-                <Select<AssignableRole>
-                  id={`${uid}-edit-role`}
-                  value={editRole}
-                  options={roleOptions}
-                  onChange={setEditRole}
+                <Input
+                  id={`${uid}-edit-name`}
+                  value={editName}
+                  maxLength={100}
+                  autoComplete="off"
+                  onChange={(e) => setEditName(e.target.value)}
+                  onPressEnter={saveEdit}
+                  autoFocus
                 />
               </Form.Item>
+              {editing.role === 'owner' ? (
+                <Form.Item label={text.role} style={{ marginBottom: 0 }}>
+                  {roleTag(editing)}
+                </Form.Item>
+              ) : (
+                <Form.Item
+                  label={text.role}
+                  htmlFor={`${uid}-edit-role`}
+                  extra={editRole === 'admin' ? text.adminHint : text.managerHint}
+                  style={{ marginBottom: 0 }}
+                >
+                  <Select<AssignableRole>
+                    id={`${uid}-edit-role`}
+                    value={editRole === 'admin' ? 'admin' : 'manager'}
+                    options={roleOptions}
+                    onChange={setEditRole}
+                  />
+                </Form.Item>
+              )}
             </Form>
           )}
         </Modal>

@@ -47,6 +47,7 @@ func (s *Service) Register(g *gin.RouterGroup, clientIP func(*gin.Context) strin
 	accountActions := post.Group("/accounts/:id", requireUserAdmin, requireEditableAccount)
 	accountActions.POST("/role", s.setUserRole)
 	accountActions.POST("/delete", s.deleteUser)
+	post.POST("/accounts/:id/name", requireUserAdmin, requireRenamableAccount, s.renameUser)
 	post.POST("/register/begin", s.limitCeremonies, s.beginRegistration)
 	post.POST("/register/finish", s.finishRegistration)
 	post.POST("/login/begin", s.limitCeremonies, s.beginLogin)
@@ -95,6 +96,15 @@ func (s *Service) checkOrigin(c *gin.Context) {
 
 func requireUserAdmin(c *gin.Context) {
 	if session.GetLoginUser(c) == nil || !session.PasskeyRole(c).CanManageUsers() {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	c.Next()
+}
+
+// requireRenamableAccount lets the owner rename themselves; nobody else may touch that account.
+func requireRenamableAccount(c *gin.Context) {
+	if c.Param("id") == OwnerID && session.PasskeyUserID(c) != OwnerID {
 		c.AbortWithStatus(http.StatusForbidden)
 		return
 	}
@@ -150,8 +160,8 @@ func (s *Service) createInvite(c *gin.Context) {
 		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
-	name := strings.TrimSpace(request.Name)
-	if name == "" || utf8.RuneCountInString(name) > 100 {
+	name, ok := displayName(request.Name)
+	if !ok {
 		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
@@ -168,6 +178,29 @@ func (s *Service) createInvite(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"url": s.enrollmentURL(token), "expiresAt": user.ExpiresAt})
+}
+
+func displayName(raw string) (string, bool) {
+	name := strings.TrimSpace(raw)
+	return name, name != "" && utf8.RuneCountInString(name) <= 100
+}
+
+func (s *Service) renameUser(c *gin.Context) {
+	var request struct {
+		Name string `json:"name"`
+	}
+	if c.ShouldBindJSON(&request) != nil {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	name, ok := displayName(request.Name)
+	if !ok {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	result := database.GetDB().Model(&model.PanelPasskey{}).Where("id = ?", c.Param("id")).
+		Update("name", name)
+	finishAccountChange(c, result)
 }
 
 func (s *Service) setUserRole(c *gin.Context) {
