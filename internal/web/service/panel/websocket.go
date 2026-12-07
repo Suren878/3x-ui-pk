@@ -9,6 +9,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 
 	"github.com/google/uuid"
@@ -37,7 +38,7 @@ func NewWebSocketService(hub *websocket.Hub) *WebSocketService {
 // HandleConnection takes ownership of an upgraded WebSocket connection:
 // registers a new client, starts the read/write pumps, and returns
 // immediately. The connection is closed when both pumps exit.
-func (s *WebSocketService) HandleConnection(conn *ws.Conn, remoteIP string) {
+func (s *WebSocketService) HandleConnection(conn *ws.Conn, remoteIP, passkeyID string) {
 	if s == nil || s.hub == nil || conn == nil {
 		if conn != nil {
 			conn.Close()
@@ -46,7 +47,14 @@ func (s *WebSocketService) HandleConnection(conn *ws.Conn, remoteIP string) {
 	}
 
 	client := websocket.NewClient(uuid.New().String())
+	client.PasskeyID = passkeyID
 	s.hub.Register(client)
+	// Registration can race an account deletion after the HTTP handshake.
+	if passkeyID != "" && session.LookupPasskeyRole(passkeyID) == "" {
+		s.hub.Unregister(client)
+		conn.Close()
+		return
+	}
 	logger.Debugf("WebSocket client %s registered from %s", client.ID, remoteIP)
 
 	go s.writePump(client, conn)

@@ -198,22 +198,21 @@ export default function AppSidebar() {
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
   const panelVersion = window.X_UI_CUR_VER || '';
   const usersTitle = i18n?.language?.startsWith('ru') ? 'Пользователи' : 'Users';
+  const canManageUsers = window.X_UI_PASSKEY_ROLE === 'owner' || window.X_UI_PASSKEY_ROLE === 'admin';
 
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [
-      ...PANEL_ROUTES.filter(
-        (route) => !window.X_UI_PASSKEY_ONLY || window.X_UI_PASSKEY_OWNER || route.path === '/',
-      ).map((route) => ({
+      ...PANEL_ROUTES.map((route) => ({
         key: route.path,
         icon: route.icon,
         title: t(route.titleKey),
       })),
-      ...(window.X_UI_PASSKEY_OWNER
+      ...(canManageUsers
         ? [{ key: PASSKEY_USERS_KEY, icon: UserOutlined, title: usersTitle }]
         : []),
       { key: LOGOUT_KEY, icon: LogoutOutlined, title: t('logout') },
     ],
-    [t, usersTitle],
+    [canManageUsers, t, usersTitle],
   );
 
   const navItems = useMemo(() => tabs.filter((tab) => tab.key !== LOGOUT_KEY), [tabs]);

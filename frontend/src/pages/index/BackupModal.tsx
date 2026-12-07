@@ -26,6 +26,7 @@ export default function BackupModal({
 }: BackupModalProps) {
   const { t } = useTranslation();
   const isPostgres = window.X_UI_DB_TYPE === 'postgres';
+  const canRestore = !window.X_UI_PASSKEY_ONLY || window.X_UI_PASSKEY_ROLE === 'owner';
   const [keepHostSettings, setKeepHostSettings] = useState(true);
 
   function exportDb() {
@@ -107,34 +108,38 @@ export default function BackupModal({
           </div>
         )}
 
-        <div className="backup-item">
-          <div className="backup-meta">
-            <div className="backup-title">{t('pages.index.importDatabase')}</div>
-            <div className="backup-description">
-              {isPostgres
-                ? t('pages.index.importDatabasePgDesc')
-                : t('pages.index.importDatabaseDesc')}
+        {canRestore && (
+          <>
+            <div className="backup-item">
+              <div className="backup-meta">
+                <div className="backup-title">{t('pages.index.importDatabase')}</div>
+                <div className="backup-description">
+                  {isPostgres
+                    ? t('pages.index.importDatabasePgDesc')
+                    : t('pages.index.importDatabaseDesc')}
+                </div>
+              </div>
+              <Button
+                type="primary"
+                aria-label={t('pages.index.importDatabase')}
+                onClick={importDb}
+                icon={<UploadOutlined aria-hidden />}
+              />
             </div>
-          </div>
-          <Button
-            type="primary"
-            aria-label={t('pages.index.importDatabase')}
-            onClick={importDb}
-            icon={<UploadOutlined aria-hidden />}
-          />
-        </div>
 
-        <div className="backup-item">
-          <div className="backup-meta">
-            <Checkbox
-              checked={keepHostSettings}
-              onChange={(e) => setKeepHostSettings(e.target.checked)}
-            >
-              {t('pages.index.importKeepHostSettings')}
-            </Checkbox>
-            <div className="backup-description">{t('pages.index.importKeepHostSettingsDesc')}</div>
-          </div>
-        </div>
+            <div className="backup-item">
+              <div className="backup-meta">
+                <Checkbox
+                  checked={keepHostSettings}
+                  onChange={(e) => setKeepHostSettings(e.target.checked)}
+                >
+                  {t('pages.index.importKeepHostSettings')}
+                </Checkbox>
+                <div className="backup-description">{t('pages.index.importKeepHostSettingsDesc')}</div>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </Modal>
   );

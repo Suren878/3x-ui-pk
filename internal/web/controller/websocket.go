@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/passkey"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 
@@ -88,16 +87,11 @@ func (w *WebSocketController) HandleWebSocket(c *gin.Context) {
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
-	if passkey.IsMember(c) {
-		c.AbortWithStatus(http.StatusForbidden)
-		return
-	}
-
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		logger.Error("Failed to upgrade WebSocket connection:", err)
 		return
 	}
 
-	w.service.HandleConnection(conn, getRemoteIp(c))
+	w.service.HandleConnection(conn, getRemoteIp(c), session.PasskeyUserID(c))
 }

@@ -145,6 +145,39 @@ func TestHub_UnregisterClosesSendAndDecrementsCount(t *testing.T) {
 	}
 }
 
+func TestHub_DisconnectPasskeyClosesOnlyThatAccountsConnections(t *testing.T) {
+	h := NewHub()
+	defer h.Stop()
+	go h.Run()
+
+	first, second, other := NewClient("first"), NewClient("second"), NewClient("other")
+	first.PasskeyID, second.PasskeyID, other.PasskeyID = "deleted", "deleted", "active"
+	for _, client := range []*Client{first, second, other} {
+		h.Register(client)
+	}
+	h.DisconnectPasskey("deleted")
+	for _, client := range []*Client{first, second} {
+		select {
+		case _, ok := <-client.Send:
+			if ok {
+				t.Fatal("deleted account still receives broadcasts")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("deleted account's WebSocket remained registered")
+		}
+	}
+	waitClientCount(t, h, 1)
+	h.Broadcast(MessageTypeStatus, "still active")
+	select {
+	case _, ok := <-other.Send:
+		if !ok {
+			t.Fatal("another account was disconnected")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("another account did not receive updates")
+	}
+}
+
 func TestHub_StopClosesAllClients(t *testing.T) {
 	h := NewHub()
 	go h.Run()

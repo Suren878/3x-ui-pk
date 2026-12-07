@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	OwnerID                 = "owner"
+	OwnerID                 = model.PanelPasskeyOwnerID
 	inviteLifetime          = time.Hour
 	challengeLifetime       = 5 * time.Minute
 	maxChallengesPerBrowser = 12
@@ -77,7 +77,7 @@ func setupPath() string {
 func (s *Service) PrepareSetup(db *gorm.DB) (bool, error) {
 	token := randomID()
 	hash := digest(token)
-	owner := model.PanelPasskey{ID: OwnerID, Name: "Owner", TokenHash: &hash}
+	owner := model.PanelPasskey{ID: OwnerID, Name: "Owner", Role: model.PanelRoleOwner, TokenHash: &hash}
 	result := db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"token_hash"}),
@@ -134,11 +134,11 @@ func (u *identity) WebAuthnName() string                       { return u.Name }
 func (u *identity) WebAuthnDisplayName() string                { return u.Name }
 func (u *identity) WebAuthnCredentials() []webauthn.Credential { return u.credentials }
 
-func newInvite(db *gorm.DB, name string, now time.Time) (model.PanelPasskey, string, error) {
+func newInvite(db *gorm.DB, name string, role model.PanelRole, now time.Time) (model.PanelPasskey, string, error) {
 	token := randomID()
 	hash := digest(token)
 	expires := now.Add(inviteLifetime)
-	user := model.PanelPasskey{ID: randomID(), Name: name, TokenHash: &hash, ExpiresAt: &expires}
+	user := model.PanelPasskey{ID: randomID(), Name: name, Role: role, TokenHash: &hash, ExpiresAt: &expires}
 	return user, token, db.Create(&user).Error
 }
 

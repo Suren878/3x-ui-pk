@@ -7,7 +7,8 @@ const strings = ru ? {
   generate: 'Создать ссылку', share: 'Ссылка-приглашение', copy: 'Копировать', copied: 'Скопировано',
   validity: 'Ссылка действует один час, воспользоваться ей можно один раз.', invite: 'Пригласить пользователя',
   enroll: 'Зарегистрируйте ключ доступа', create: 'Создать ключ доступа', login: 'Вход',
-  signIn: 'Войти с ключом доступа', owner: 'Владелец', active: 'Активен',
+  signIn: 'Войти с ключом доступа', owner: 'Создатель', admin: 'Администратор', manager: 'Менеджер',
+  role: 'Роль', remove: 'Удалить', confirmRemove: 'Удалить пользователя', active: 'Активен',
   pending: 'Действует до', unavailable: 'Действие истекло или ссылка уже использована.',
   failed: 'Действие не выполнено. Попробуйте ещё раз.', missing: 'Откройте полную ссылку-приглашение.',
   unsupported: 'Для ключей доступа нужен современный браузер и соединение по HTTPS.',
@@ -16,7 +17,8 @@ const strings = ru ? {
   share: 'Invitation link', copy: 'Copy', copied: 'Copied',
   validity: 'The link is valid for one hour and can be used once.', invite: 'Invite user',
   enroll: 'Create a passkey', create: 'Create passkey', login: 'Sign in',
-  signIn: 'Sign in with a passkey', owner: 'Owner', active: 'Active', pending: 'Expires at',
+  signIn: 'Sign in with a passkey', owner: 'Creator', admin: 'Administrator', manager: 'Manager',
+  role: 'Role', remove: 'Delete', confirmRemove: 'Delete user', active: 'Active', pending: 'Expires at',
   unavailable: 'This request expired or the link has already been used.',
   failed: 'The request could not be completed. Try again.', missing: 'Open the full invitation link.',
   unsupported: 'Passkeys require a modern browser and an HTTPS connection.',
@@ -80,6 +82,7 @@ function enableUsers() {
   const add = document.getElementById('add');
   const form = document.getElementById('invite');
   const name = document.getElementById('name');
+  const role = document.getElementById('role');
   const result = document.getElementById('invite-result');
   const link = document.getElementById('link');
   const users = document.getElementById('users');
@@ -88,17 +91,60 @@ function enableUsers() {
   add.setAttribute('aria-label', strings.invite);
   add.title = strings.invite;
 
+  async function changeAccount(path, body, control, current) {
+    control.disabled = true;
+    status.textContent = '';
+    try {
+      await request(path, body);
+      if (current) {
+        window.location.replace(`${base}panel/`);
+        return;
+      }
+      await refresh();
+    } catch {
+      status.textContent = strings.failed;
+      control.disabled = false;
+    }
+  }
+
   async function refresh() {
     const accounts = await request('accounts');
     users.replaceChildren(...accounts.map((account) => {
       const item = document.createElement('li');
+      const info = document.createElement('div');
       const name = document.createElement('strong');
       const state = document.createElement('span');
       name.textContent = account.name;
-      state.textContent = account.expiresAt
+      const status = account.expiresAt
         ? `${strings.pending} ${date.format(new Date(account.expiresAt))}`
         : strings[account.status];
-      item.append(name, state);
+      state.textContent = `${strings[account.role]} · ${status}`;
+      info.append(name, state);
+      item.append(info);
+      if (account.role !== 'owner') {
+        const path = `accounts/${encodeURIComponent(account.id)}`;
+        const actions = document.createElement('div');
+        actions.className = 'account-actions';
+        const roles = role.cloneNode(true);
+        roles.removeAttribute('id');
+        roles.value = account.role;
+        roles.setAttribute('aria-label', `${strings.role} · ${account.name}`);
+        roles.addEventListener('change', async () => {
+          await changeAccount(`${path}/role`, { role: roles.value }, roles, account.current);
+          roles.value = account.role;
+        });
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'delete-account';
+        remove.textContent = strings.remove;
+        remove.addEventListener('click', () => {
+          if (window.confirm(`${strings.confirmRemove} «${account.name}»?`)) {
+            void changeAccount(`${path}/delete`, {}, remove, account.current);
+          }
+        });
+        actions.append(roles, remove);
+        item.append(actions);
+      }
       return item;
     }));
   }
@@ -113,7 +159,7 @@ function enableUsers() {
     submit.disabled = true;
     status.textContent = '';
     try {
-      const invitation = await request('invites', { name: name.value });
+      const invitation = await request('invites', { name: name.value, role: role.value });
       link.value = invitation.url;
       result.hidden = false;
       form.reset();

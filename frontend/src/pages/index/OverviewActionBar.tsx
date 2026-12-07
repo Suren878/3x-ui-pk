@@ -87,7 +87,6 @@ export default function OverviewActionBar({
   const hasVersion = !!status.xray.version && status.xray.version !== 'Unknown';
   const size = isMobile ? ('small' as const) : ('middle' as const);
   const isStopped = status.xray.state === 'stop';
-  const isPasskeyMember = window.X_UI_PASSKEY_ONLY && !window.X_UI_PASSKEY_OWNER;
 
   const actionGroups: BarAction[][] = [
     [
@@ -171,10 +170,7 @@ export default function OverviewActionBar({
     <span className="ov-state" data-state={status.xray.state}>
       <span className="ov-state-dot" style={{ color: status.xray.color }} />
       <span>{`${t('pages.index.xrayStatus')} · ${stateText}`}</span>
-      {hasVersion && isPasskeyMember && (
-        <span className="ov-state-version">{`v${status.xray.version}`}</span>
-      )}
-      {hasVersion && !isPasskeyMember && (
+      {hasVersion && (
         <Tooltip title={t('pages.index.xraySwitch')}>
           <button type="button" className="ov-state-version" onClick={onOpenVersionSwitch}>
             {`v${status.xray.version}`}
@@ -224,7 +220,7 @@ export default function OverviewActionBar({
       )}
 
       <div className="ov-bar-actions">
-        {(isPasskeyMember ? actionGroups.slice(-1) : actionGroups).map((group, groupIndex) => (
+        {actionGroups.map((group, groupIndex) => (
           <Fragment key={group[0].key}>
             {groupIndex > 0 && <span className="ov-bar-sep" />}
             {group.map((action) => (

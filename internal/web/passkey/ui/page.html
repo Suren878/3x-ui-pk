@@ -19,8 +19,13 @@
     </header>
     <form id="invite" hidden>
       <label for="name" data-text="name">Display name</label>
+      <input id="name" required maxlength="100" autocomplete="off">
+      <label for="role" data-text="role">Role</label>
       <div class="row">
-        <input id="name" required maxlength="100" autocomplete="off">
+        <select id="role">
+          <option value="manager" data-text="manager">Manager</option>
+          <option value="admin" data-text="admin">Administrator</option>
+        </select>
         <button type="submit" data-text="generate">Create link</button>
       </div>
     </form>

@@ -20,6 +20,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 )
 
 //go:embed ui/*
@@ -33,17 +34,20 @@ func (s *Service) Register(g *gin.RouterGroup, clientIP func(*gin.Context) strin
 	})
 	g.GET("/sign-in", s.servePage("sign-in"))
 	g.GET("/enroll", s.servePage("enroll"))
-	g.GET("/users", s.requireOwner, s.servePage("users"))
+	g.GET("/users", requireUserAdmin, s.servePage("users"))
 	g.GET("/app.js", serveAsset("app.js", "text/javascript; charset=utf-8"))
 	g.GET("/style.css", serveAsset("style.css", "text/css; charset=utf-8"))
-	g.GET("/accounts", s.requireOwner, s.listUsers)
+	g.GET("/accounts", requireUserAdmin, s.listUsers)
 
 	post := g.Group("", s.checkOrigin, middleware.MaxBodyBytes(64<<10), func(c *gin.Context) {
 		if c.GetHeader(session.CSRFHeaderName) == "" {
 			c.AbortWithStatus(http.StatusForbidden)
 		}
 	}, middleware.CSRFMiddleware(clientIP))
-	post.POST("/invites", s.requireOwner, s.createInvite)
+	post.POST("/invites", requireUserAdmin, s.createInvite)
+	accountActions := post.Group("/accounts/:id", requireUserAdmin, requireEditableAccount)
+	accountActions.POST("/role", s.setUserRole)
+	accountActions.POST("/delete", s.deleteUser)
 	post.POST("/register/begin", s.limitCeremonies, s.beginRegistration)
 	post.POST("/register/finish", s.finishRegistration)
 	post.POST("/login/begin", s.limitCeremonies, s.beginLogin)
@@ -90,49 +94,58 @@ func (s *Service) checkOrigin(c *gin.Context) {
 	c.Next()
 }
 
-func (s *Service) requireOwner(c *gin.Context) {
-	if session.GetLoginUser(c) == nil || session.PasskeyUserID(c) != OwnerID {
+func requireUserAdmin(c *gin.Context) {
+	if session.GetLoginUser(c) == nil || !session.PasskeyRole(c).CanManageUsers() {
 		c.AbortWithStatus(http.StatusForbidden)
 		return
 	}
 	c.Next()
 }
 
-func IsMember(c *gin.Context) bool {
-	return c.GetBool(session.PasskeyOnly) && session.PasskeyUserID(c) != OwnerID
+func requireEditableAccount(c *gin.Context) {
+	if c.Param("id") == OwnerID {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	c.Next()
 }
 
 type account struct {
-	Name      string     `json:"name"`
-	Status    string     `json:"status"`
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Role      model.PanelRole `json:"role"`
+	Status    string          `json:"status"`
+	Current   bool            `json:"current,omitempty"`
+	ExpiresAt *time.Time      `json:"expiresAt,omitempty"`
 }
 
 func (s *Service) listUsers(c *gin.Context) {
 	var users []model.PanelPasskey
-	err := database.GetDB().Select("id", "name", "expires_at", "credential_id").
+	err := database.GetDB().Select("id", "name", "role", "expires_at", "credential_id").
 		Where("credential_id IS NOT NULL OR expires_at > ?", time.Now().UTC()).Order("name, id").Find(&users).Error
 	if err != nil {
 		serverError(c, err)
 		return
 	}
 	accounts := make([]account, 0, len(users))
+	actor := session.PasskeyUserID(c)
 	for _, user := range users {
 		status := "active"
 		if user.CredentialID == nil {
 			status = "pending"
 		}
-		if user.ID == OwnerID {
-			status = "owner"
-		}
-		accounts = append(accounts, account{Name: user.Name, Status: status, ExpiresAt: user.ExpiresAt})
+		accounts = append(accounts, account{
+			ID: user.ID, Name: user.Name, Role: user.EffectiveRole(), Status: status,
+			Current: user.ID == actor, ExpiresAt: user.ExpiresAt,
+		})
 	}
 	c.JSON(http.StatusOK, accounts)
 }
 
 func (s *Service) createInvite(c *gin.Context) {
 	var request struct {
-		Name string `json:"name"`
+		Name string          `json:"name"`
+		Role model.PanelRole `json:"role"`
 	}
 	if c.ShouldBindJSON(&request) != nil {
 		c.AbortWithStatus(http.StatusBadRequest)
@@ -143,12 +156,53 @@ func (s *Service) createInvite(c *gin.Context) {
 		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
-	user, token, err := newInvite(database.GetDB(), name, time.Now().UTC())
+	if request.Role == "" {
+		request.Role = model.PanelRoleManager
+	}
+	if !request.Role.CanBeAssigned() {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	user, token, err := newInvite(database.GetDB(), name, request.Role, time.Now().UTC())
 	if err != nil {
 		serverError(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"url": s.enrollmentURL(token), "expiresAt": user.ExpiresAt})
+}
+
+func (s *Service) setUserRole(c *gin.Context) {
+	var request struct {
+		Role model.PanelRole `json:"role"`
+	}
+	if c.ShouldBindJSON(&request) != nil || !request.Role.CanBeAssigned() {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	result := database.GetDB().Model(&model.PanelPasskey{}).Where("id = ?", c.Param("id")).
+		Update("role", request.Role)
+	finishAccountChange(c, result)
+}
+
+func (s *Service) deleteUser(c *gin.Context) {
+	id := c.Param("id")
+	result := database.GetDB().Where("id = ?", id).Delete(&model.PanelPasskey{})
+	if result.Error == nil && result.RowsAffected > 0 {
+		websocket.GetHub().DisconnectPasskey(id)
+	}
+	finishAccountChange(c, result)
+}
+
+func finishAccountChange(c *gin.Context, result *gorm.DB) {
+	if result.Error != nil {
+		serverError(c, result.Error)
+		return
+	}
+	if result.RowsAffected == 0 {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (s *Service) beginRegistration(c *gin.Context) {

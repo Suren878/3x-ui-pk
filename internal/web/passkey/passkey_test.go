@@ -64,7 +64,7 @@ func TestPasskeySetupURLRotatesUntilOwnerRegisters(t *testing.T) {
 func TestPasskeyInviteExpiresAndCanOnlyBeUsedOnce(t *testing.T) {
 	dbtest.InitDB(t, t.TempDir()+"/x-ui.db")
 	db, now := database.GetDB(), time.Now().UTC()
-	accepted, token, err := newInvite(db, "First", now)
+	accepted, token, err := newInvite(db, "First", model.PanelRoleManager, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestPasskeyInviteExpiresAndCanOnlyBeUsedOnce(t *testing.T) {
 	if err := activate(db, accepted.ID, digest(token), credential, now); !errors.Is(err, errUnavailable) {
 		t.Fatalf("reusing an invitation: %v", err)
 	}
-	expired, token, err := newInvite(db, "Second", now)
+	expired, token, err := newInvite(db, "Second", model.PanelRoleManager, now)
 	if err != nil {
 		t.Fatal(err)
 	}

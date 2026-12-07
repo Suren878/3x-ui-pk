@@ -11,7 +11,6 @@ export function useWebSocketBridge() {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (window.X_UI_PASSKEY_ONLY && !window.X_UI_PASSKEY_OWNER) return;
     const client = getSharedWebSocketClient();
     const pendingInvalidations = new Set<'inbounds' | 'clients'>();
     let invalidateTimer: number | undefined;

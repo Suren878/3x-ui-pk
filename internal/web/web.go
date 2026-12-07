@@ -215,7 +215,12 @@ func (s *Server) initRouter(passkeyOrigin string) (*gin.Engine, error) {
 		engine.Use(middleware.DomainValidatorMiddleware(webDomain))
 	}
 
-	secret, err := s.settingService.GetSecret()
+	var secret []byte
+	if passkeyOrigin == "" {
+		secret, err = s.settingService.GetSecret()
+	} else {
+		secret, err = passkey.SessionKey()
+	}
 	if err != nil {
 		return nil, err
 	}

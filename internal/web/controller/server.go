@@ -494,6 +494,11 @@ func (a *ServerController) getMigration(c *gin.Context) {
 
 // importDB imports a database file and restarts the Xray service.
 func (a *ServerController) importDB(c *gin.Context) {
+	// A full restore replaces the panel identities as well as the VPN configuration.
+	if c.GetBool(session.PasskeyOnly) && (c.GetBool("api_authed") || session.PasskeyRole(c) != model.PanelRoleOwner) {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
 	file, _, err := c.Request.FormFile("db")
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.index.readDatabaseError"), err)

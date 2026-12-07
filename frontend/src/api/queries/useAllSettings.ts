@@ -32,7 +32,6 @@ export function useAllSettings() {
   const query = useQuery({
     queryKey: keys.settings.all(),
     queryFn: fetchAllSetting,
-    enabled: !window.X_UI_PASSKEY_ONLY || window.X_UI_PASSKEY_OWNER === true,
     staleTime: Infinity,
   });
 

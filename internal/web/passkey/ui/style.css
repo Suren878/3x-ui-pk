@@ -41,13 +41,13 @@ body[data-mode="users"] { place-content: start center; padding-top: clamp(24px, 
 .login { max-width: 25rem; width: 100%; justify-self: center; }
 .brand { color: var(--muted); font-weight: 650; }
 h1 { margin: 12px 0 24px; font-size: clamp(1.7rem, 5vw, 2.2rem); letter-spacing: -.035em; }
-button, input { font: inherit; border-radius: 9px; padding: 10px 12px; min-height: 44px; }
+button, input, select { font: inherit; border-radius: 9px; padding: 10px 12px; min-height: 44px; }
 button { border: 0; background: var(--primary); color: #fff; cursor: pointer; font-weight: 600; }
 button:hover { filter: brightness(1.1); }
 button:disabled { opacity: .6; cursor: wait; }
 .login button { width: 100%; }
-input { border: 1px solid var(--line); background: var(--canvas); color: var(--text); min-width: 0; }
-button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid #6d9cff; outline-offset: 3px; }
+input, select { border: 1px solid var(--line); background: var(--canvas); color: var(--text); min-width: 0; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid #6d9cff; outline-offset: 3px; }
 header, .row, li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 header { margin: 12px 0 18px; }
 header h1 { margin: 0; }
@@ -58,10 +58,13 @@ label { display: block; font-size: .9rem; font-weight: 600; margin-bottom: 6px; 
 .row { flex-wrap: wrap; }
 .row input { min-width: min(12rem, 100%); }
 form, #invite-result { margin-bottom: 18px; }
+#name { width: 100%; margin-bottom: 12px; }
 ul { border-top: 1px solid var(--line); margin: 0; padding: 0; list-style: none; }
-li { border-bottom: 1px solid var(--line); padding: 13px 0; overflow-wrap: anywhere; }
+li { border-bottom: 1px solid var(--line); padding: 13px 0; overflow-wrap: anywhere; flex-wrap: wrap; }
 li:last-child { border-bottom: 0; }
 li strong { min-width: 0; }
 .muted, li span, #status { color: var(--muted); font-size: .9rem; }
-li span { flex-shrink: 0; max-width: 55%; text-align: right; }
+li span { display: block; margin-top: 3px; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.delete-account { color: var(--text); background: var(--canvas); border: 1px solid var(--line); }
 #status { min-height: 1.4em; text-align: center; margin: 14px 0 0; }

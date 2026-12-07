@@ -13,13 +13,59 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/global"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
+	"github.com/gin-contrib/sessions"
+	"github.com/gin-contrib/sessions/cookie"
 	"github.com/gin-gonic/gin"
 )
+
+func TestPasskeyDatabaseImportRequiresCreatorSession(t *testing.T) {
+	newHostTestDB(t)
+	db := database.GetDB()
+	var workspace model.User
+	if err := db.First(&workspace).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, identity := range []model.PanelPasskey{
+		{ID: model.PanelPasskeyOwnerID, Name: "creator", Role: model.PanelRoleOwner},
+		{ID: "admin", Name: "admin", Role: model.PanelRoleAdmin},
+		{ID: "manager", Name: "manager", Role: model.PanelRoleManager},
+	} {
+		identity.CredentialID = &identity.ID
+		if err := db.Create(&identity).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	engine := gin.New()
+	engine.Use(sessions.Sessions("3x-ui", cookie.NewStore([]byte("database-restore-test"))))
+	engine.POST("/import/:id", func(c *gin.Context) {
+		c.Set(session.PasskeyOnly, true)
+		c.Set("api_authed", c.Query("token") == "1")
+		if err := session.SetPasskeyLogin(c, &workspace, c.Param("id")); err != nil {
+			c.Status(http.StatusInternalServerError)
+			return
+		}
+		new(ServerController).importDB(c)
+	})
+	for _, id := range []string{"admin", "manager", "owner?token=1"} {
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/import/"+id, nil))
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("restore as %s: %d", id, w.Code)
+		}
+	}
+	w := httptest.NewRecorder()
+	engine.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/import/owner", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("creator could not reach import validation: %d", w.Code)
+	}
+}
 
 // A successful import must schedule the panel restart itself: the browser's
 // restartPanel follow-up can 401 once the imported users table lands (#6446).

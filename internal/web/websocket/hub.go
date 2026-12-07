@@ -39,11 +39,13 @@ type clientOpKind int
 const (
 	opRegister clientOpKind = iota
 	opUnregister
+	opDisconnectPasskey
 )
 
 type clientOp struct {
-	kind clientOpKind
-	c    *Client
+	kind      clientOpKind
+	c         *Client
+	passkeyID string
 }
 
 // NewClient builds a Client ready for hub registration.
@@ -65,6 +67,7 @@ type Message struct {
 type Client struct {
 	ID        string
 	Send      chan []byte
+	PasskeyID string
 	closeOnce sync.Once
 }
 
@@ -158,7 +161,7 @@ func (h *Hub) runOnce() (stopped bool) {
 			return true
 
 		case op := <-h.ops:
-			if op.c == nil {
+			if op.c == nil && op.kind != opDisconnectPasskey {
 				continue
 			}
 			switch op.kind {
@@ -170,6 +173,15 @@ func (h *Hub) runOnce() (stopped bool) {
 				logger.Debugf("WebSocket client connected: %s (total: %d)", op.c.ID, n)
 			case opUnregister:
 				h.removeClient(op.c)
+			case opDisconnectPasskey:
+				h.mu.Lock()
+				for c := range h.clients {
+					if c.PasskeyID == op.passkeyID {
+						delete(h.clients, c)
+						c.closeOnce.Do(func() { close(c.Send) })
+					}
+				}
+				h.mu.Unlock()
 			}
 
 		case msg := <-h.broadcast:
@@ -354,6 +366,17 @@ func (h *Hub) Unregister(c *Client) {
 	case h.ops <- clientOp{kind: opUnregister, c: c}:
 	case <-time.After(enqueueTimeout):
 		logger.Warningf("WebSocket ops channel full, dropping unregister for %s", c.ID)
+	case <-h.ctx.Done():
+	}
+}
+
+// DisconnectPasskey revokes real-time updates for a deleted account.
+func (h *Hub) DisconnectPasskey(id string) {
+	if h == nil || id == "" {
+		return
+	}
+	select {
+	case h.ops <- clientOp{kind: opDisconnectPasskey, passkeyID: id}:
 	case <-h.ctx.Done():
 	}
 }

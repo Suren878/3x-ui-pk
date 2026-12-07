@@ -74,7 +74,7 @@ func GetLoginUser(c *gin.Context) *model.User {
 	if obj == nil {
 		return nil
 	}
-	if c.GetBool(PasskeyOnly) && !activePasskey(c) {
+	if c.GetBool(PasskeyOnly) && PasskeyRole(c) == "" {
 		return nil
 	}
 	userID, ok := sessionUserID(obj)
@@ -113,17 +113,27 @@ func GetLoginUser(c *gin.Context) *model.User {
 	return user
 }
 
-func activePasskey(c *gin.Context) bool {
-	if active, checked := c.Get("active_passkey"); checked {
-		return active == true
+// PasskeyRole reads an active identity's current role once per request.
+func PasskeyRole(c *gin.Context) model.PanelRole {
+	const roleKey = "active_passkey_role"
+	if cached, checked := c.Get(roleKey); checked {
+		role, _ := cached.(model.PanelRole)
+		return role
 	}
-	id := PasskeyUserID(c)
-	var count int64
+	role := LookupPasskeyRole(PasskeyUserID(c))
+	c.Set(roleKey, role)
+	return role
+}
+
+// LookupPasskeyRole checks that the specified passkey still belongs to an active account.
+func LookupPasskeyRole(id string) model.PanelRole {
 	db := database.GetDB()
-	active := id != "" && db != nil && db.Model(&model.PanelPasskey{}).
-		Where("id = ? AND credential_id IS NOT NULL", id).Count(&count).Error == nil && count == 1
-	c.Set("active_passkey", active)
-	return active
+	var identity model.PanelPasskey
+	if id != "" && db != nil && db.Select("id", "role").
+		Where("id = ? AND credential_id IS NOT NULL", id).Find(&identity).Error == nil && identity.ID != "" {
+		return identity.EffectiveRole()
+	}
+	return ""
 }
 
 func sessionEpochMatches(cookieVal any, userEpoch int64) bool {

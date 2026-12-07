@@ -7,7 +7,6 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/passkey"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 
 	"github.com/gin-gonic/gin"
@@ -57,10 +56,6 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 // API endpoint returns the same index.html — React Router reads the URL and
 // mounts the matching page on the client.
 func (a *XUIController) panelSPA(c *gin.Context) {
-	if passkey.IsMember(c) && c.Request.URL.Path != c.GetString("base_path")+"panel/" {
-		c.Redirect(http.StatusSeeOther, c.GetString("base_path")+"panel/")
-		return
-	}
 	serveDistPage(c, "index.html")
 }
 

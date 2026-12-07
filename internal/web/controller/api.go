@@ -8,7 +8,6 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/mcp"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/passkey"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
@@ -174,12 +173,6 @@ func scopeAllows(allow map[string]map[string]struct{}, path, method string) bool
 // Admin tokens and session-login users retain their existing behavior.
 func (a *APIController) enforceTokenScope(c *gin.Context) {
 	scopeVal, ok := c.Get("api_token_scope")
-	if !ok && passkey.IsMember(c) {
-		if _, allowed := monitorScopeAllow[relAPIPath(c.FullPath())]; !allowed || c.Request.Method != http.MethodGet {
-			c.AbortWithStatus(http.StatusForbidden)
-			return
-		}
-	}
 	if !ok {
 		c.Next()
 		return
