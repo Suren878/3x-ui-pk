@@ -90,8 +90,6 @@ func TestPasskeyUserManagementRoles(t *testing.T) {
 	}
 	owner, admin, manager := login(OwnerID), login("admin"), login("manager")
 	owner("accounts", "", http.StatusOK)
-	admin("users", "", http.StatusOK)
-	manager("users", "", http.StatusForbidden)
 	manager("accounts", "", http.StatusForbidden)
 	manager("invites", `{"name":"Denied","role":"admin"}`, http.StatusForbidden)
 	manager("accounts/admin/delete", `{}`, http.StatusForbidden)

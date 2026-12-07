@@ -1,9 +1,11 @@
-import { Suspense } from 'react';
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { Spin } from 'antd';
 
 import PanelLayout from '@/layouts/PanelLayout';
 import { PANEL_ROUTES } from '@/routes/panelRoutes';
+
+const UsersPage = lazy(() => import('@/pages/users/UsersPage'));
 
 function withSuspense(node: React.ReactNode) {
   return (
@@ -34,6 +36,12 @@ export const routes: RouteObject[] = [
       const element = withSuspense(<route.component />);
       return route.path === '/' ? { index: true, element } : { path: route.path.slice(1), element };
     }),
+  },
+  // The passkey fork's users page, kept out of PANEL_ROUTES and its upstream contract test.
+  {
+    path: '/users',
+    element: <PanelLayout />,
+    children: [{ index: true, element: withSuspense(<UsersPage />) }],
   },
 ];
 

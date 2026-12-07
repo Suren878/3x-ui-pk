@@ -39,6 +39,7 @@ import type { ThemeMode } from '@/hooks/useTheme';
 import { useAllSettings } from '@/api/queries/useAllSettings';
 import { useCommandPalette } from '@/components/command-palette/useCommandPalette';
 import { PANEL_ROUTES } from '@/routes/panelRoutes';
+import { canManageUsers, usersText } from '@/pages/users/text';
 import './AppSidebar.css';
 
 const DONATE_URL = 'https://donate.sanaei.dev/';
@@ -48,7 +49,7 @@ const SHORTCUT_MODIFIER = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent) ? '�
 const DOCS_URL = 'https://docs.sanaei.dev/';
 const REPO_URL = 'https://github.com/MHSanaei/3x-ui';
 const LOGOUT_KEY = '__logout__';
-const PASSKEY_USERS_KEY = '__passkey_users__';
+const PASSKEY_USERS_KEY = '/users';
 const RAIL_WIDTH = 72;
 const SIDER_WIDTH = 220;
 const SIDEBAR_PINNED_KEY = 'sidebar-pinned';
@@ -197,9 +198,8 @@ export default function AppSidebar() {
 
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
   const panelVersion = window.X_UI_CUR_VER || '';
-  const usersTitle = i18n?.language?.startsWith('ru') ? 'Пользователи' : 'Users';
-  const canManageUsers =
-    window.X_UI_PASSKEY_ROLE === 'owner' || window.X_UI_PASSKEY_ROLE === 'admin';
+  const usersTitle = usersText(i18n?.language).title;
+  const showUsers = canManageUsers();
 
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [
@@ -208,12 +208,10 @@ export default function AppSidebar() {
         icon: route.icon,
         title: t(route.titleKey),
       })),
-      ...(canManageUsers
-        ? [{ key: PASSKEY_USERS_KEY, icon: UserOutlined, title: usersTitle }]
-        : []),
+      ...(showUsers ? [{ key: PASSKEY_USERS_KEY, icon: UserOutlined, title: usersTitle }] : []),
       { key: LOGOUT_KEY, icon: LogoutOutlined, title: t('logout') },
     ],
-    [canManageUsers, t, usersTitle],
+    [showUsers, t, usersTitle],
   );
 
   const navItems = useMemo(() => tabs.filter((tab) => tab.key !== LOGOUT_KEY), [tabs]);
@@ -342,10 +340,6 @@ export default function AppSidebar() {
       if (key === LOGOUT_KEY) {
         await HttpUtil.post('/logout');
         window.location.href = window.X_UI_BASE_PATH || '/';
-        return;
-      }
-      if (key === PASSKEY_USERS_KEY) {
-        window.location.assign(`${window.X_UI_BASE_PATH || '/'}passkeys/users`);
         return;
       }
       navigate(key);

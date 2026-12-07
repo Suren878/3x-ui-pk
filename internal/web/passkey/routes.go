@@ -34,7 +34,6 @@ func (s *Service) Register(g *gin.RouterGroup, clientIP func(*gin.Context) strin
 	})
 	g.GET("/sign-in", s.servePage("sign-in"))
 	g.GET("/enroll", s.servePage("enroll"))
-	g.GET("/users", requireUserAdmin, s.servePage("users"))
 	g.GET("/app.js", serveAsset("app.js", "text/javascript; charset=utf-8"))
 	g.GET("/style.css", serveAsset("style.css", "text/css; charset=utf-8"))
 	g.GET("/accounts", requireUserAdmin, s.listUsers)
