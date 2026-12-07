@@ -5,6 +5,7 @@ import {
   Card,
   Col,
   ConfigProvider,
+  Dropdown,
   Form,
   Input,
   Layout,
@@ -17,18 +18,21 @@ import {
   Statistic,
   Table,
   Tag,
-  Tooltip,
   Typography,
   message,
 } from 'antd';
-import type { TableColumnsType } from 'antd';
+import type { MenuProps, TableColumnType } from 'antd';
 import {
   CheckCircleOutlined,
   ClockCircleOutlined,
+  CloseCircleOutlined,
   CopyOutlined,
   CrownOutlined,
   DeleteOutlined,
+  EditOutlined,
+  MoreOutlined,
   PlusOutlined,
+  SearchOutlined,
   TeamOutlined,
   UserAddOutlined,
 } from '@ant-design/icons';
@@ -55,9 +59,13 @@ interface Account {
   expiresAt?: string;
 }
 
+type RowAction = 'edit' | 'delete';
+
 const ACCOUNTS_KEY = ['passkeys', 'accounts'] as const;
 const JSON_HEADERS = { headers: { 'Content-Type': 'application/json' } };
 const panelHome = `${window.X_UI_BASE_PATH || '/'}panel/`;
+const ROLE_COLORS: Record<Role, string> = { owner: 'gold', admin: 'purple', manager: 'green' };
+const ROLE_ORDER: Record<Role, number> = { owner: 0, admin: 1, manager: 2 };
 
 async function fetchAccounts(): Promise<Account[]> {
   const res = await httpRequest('GET', '/passkeys/accounts');
@@ -105,6 +113,12 @@ export default function UsersPage() {
   const fetched = accountsQuery.data !== undefined || accountsQuery.isError;
   const forbidden = accountsQuery.error instanceof HttpError && accountsQuery.error.status === 403;
 
+  const [searchKey, setSearchKey] = useState('');
+  const visibleAccounts = useMemo(() => {
+    const query = searchKey.trim().toLowerCase();
+    return query ? accounts.filter((a) => a.name.toLowerCase().includes(query)) : accounts;
+  }, [accounts, searchKey]);
+
   const refresh = useCallback(
     () => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
     [queryClient],
@@ -123,7 +137,6 @@ export default function UsersPage() {
     };
   }, [i18n.language]);
 
-  const roleLabel = useCallback((role: Role) => text[role], [text]);
   const roleOptions = useMemo(
     () => (['manager', 'admin'] as const).map((role) => ({ value: role, label: text[role] })),
     [text],
@@ -164,6 +177,9 @@ export default function UsersPage() {
     else messageApi.error(t('copyFail'));
   }, [invited, messageApi, t]);
 
+  const [editing, setEditing] = useState<Account | null>(null);
+  const [editRole, setEditRole] = useState<AssignableRole>('manager');
+
   const roleMut = useMutation({
     mutationFn: ({ account, role }: { account: Account; role: AssignableRole }) =>
       postPasskeys(`accounts/${encodeURIComponent(account.id)}/role`, { role }),
@@ -172,15 +188,21 @@ export default function UsersPage() {
         window.location.replace(panelHome);
         return;
       }
+      setEditing(null);
       messageApi.success(text.roleChanged);
       await refresh();
     },
     onError: () => messageApi.error(t('somethingWentWrong')),
   });
-  const changingRole = (account: Account) =>
-    roleMut.isPending && roleMut.variables?.account.id === account.id
-      ? roleMut.variables.role
-      : undefined;
+
+  const saveEdit = useCallback(() => {
+    if (!editing || roleMut.isPending) return;
+    if (editRole === editing.role) {
+      setEditing(null);
+      return;
+    }
+    roleMut.mutate({ account: editing, role: editRole });
+  }, [editing, editRole, roleMut]);
 
   const onDelete = useCallback(
     (account: Account) => {
@@ -210,111 +232,153 @@ export default function UsersPage() {
     [modal, text, t, messageApi, refresh],
   );
 
+  const onRowAction = useCallback(
+    (key: RowAction, account: Account) => {
+      if (account.role === 'owner') return;
+      if (key === 'delete') {
+        onDelete(account);
+        return;
+      }
+      setEditRole(account.role === 'admin' ? 'admin' : 'manager');
+      setEditing(account);
+    },
+    [onDelete],
+  );
+
+  const rowMenu = (account: Account, withEdit: boolean): MenuProps => ({
+    items: [
+      ...(withEdit ? [{ key: 'edit', icon: <EditOutlined aria-hidden />, label: t('edit') }] : []),
+      account.status === 'pending'
+        ? {
+            key: 'delete',
+            icon: <CloseCircleOutlined aria-hidden />,
+            danger: true,
+            label: text.cancelInviteAction,
+          }
+        : { key: 'delete', icon: <DeleteOutlined aria-hidden />, danger: true, label: t('delete') },
+    ],
+    onClick: ({ key }) => onRowAction(key as RowAction, account),
+  });
+
   const summary = useMemo(() => {
     const active = accounts.filter((a) => a.status === 'active').length;
     return { total: accounts.length, active, invited: accounts.length - active };
   }, [accounts]);
 
+  const roleTag = (row: Account) => (
+    <Tag
+      color={ROLE_COLORS[row.role]}
+      icon={row.role === 'owner' ? <CrownOutlined aria-hidden /> : undefined}
+    >
+      {text[row.role]}
+    </Tag>
+  );
+
   const statusTag = (row: Account) =>
     row.status === 'active' ? (
-      <Tag color="success" icon={<CheckCircleOutlined aria-hidden />} style={{ margin: 0 }}>
+      <Tag color="success" icon={<CheckCircleOutlined aria-hidden />}>
         {text.active}
       </Tag>
     ) : (
-      <Space size={8} wrap>
-        <Tag color="warning" icon={<ClockCircleOutlined aria-hidden />} style={{ margin: 0 }}>
-          {text.invited}
-        </Tag>
-        {row.expiresAt && (
-          <Typography.Text type="secondary">
-            {text.until(formatExpiry(row.expiresAt))}
-          </Typography.Text>
-        )}
-      </Space>
-    );
-
-  const roleControl = (row: Account) =>
-    row.role === 'owner' ? (
-      <Tag color="gold" icon={<CrownOutlined aria-hidden />} style={{ margin: 0 }}>
-        {roleLabel(row.role)}
+      <Tag color="warning" icon={<ClockCircleOutlined aria-hidden />}>
+        {text.invited}
       </Tag>
-    ) : (
-      <Select<AssignableRole>
-        aria-label={`${text.role}: ${row.name}`}
-        size="small"
-        value={changingRole(row) ?? row.role}
-        options={roleOptions}
-        style={{ width: 160 }}
-        popupMatchSelectWidth={false}
-        loading={changingRole(row) !== undefined}
-        disabled={changingRole(row) !== undefined}
-        onChange={(next) => roleMut.mutate({ account: row, role: next })}
-      />
     );
 
-  const columns: TableColumnsType<Account> = [
+  const expiry = (row: Account) =>
+    row.expiresAt ? (
+      <Typography.Text type="secondary" className="users-expiry">
+        {text.until(formatExpiry(row.expiresAt))}
+      </Typography.Text>
+    ) : null;
+
+  const nameCell = (row: Account) => (
+    <span className="users-name-cell">
+      <span className="users-name">{row.name}</span>
+      {row.current && (
+        <Tag color="blue" bordered={false} style={{ marginInlineEnd: 0 }}>
+          {text.you}
+        </Tag>
+      )}
+    </span>
+  );
+
+  const columns: TableColumnType<Account>[] = [
     {
-      title: '',
-      key: 'actions',
-      width: isMobile ? 40 : 56,
-      render: (_v, row) =>
-        row.role === 'owner' ? null : (
-          <Tooltip title={t('delete')}>
+      title: t('pages.inbounds.operate'),
+      key: 'action',
+      align: 'center',
+      width: 70,
+      render: (_v, row) => {
+        const locked = row.role === 'owner';
+        return (
+          <div className="users-action-buttons">
             <Button
-              aria-label={`${t('delete')}: ${row.name}`}
-              size="small"
               type="text"
-              danger
+              size="small"
               style={{ fontSize: 16 }}
-              icon={<DeleteOutlined aria-hidden />}
-              onClick={() => onDelete(row)}
+              icon={<EditOutlined aria-hidden />}
+              aria-label={`${t('edit')}: ${row.name}`}
+              disabled={locked}
+              onClick={() => onRowAction('edit', row)}
             />
-          </Tooltip>
-        ),
+            <Dropdown trigger={['click']} menu={rowMenu(row, false)} disabled={locked}>
+              <Button
+                type="text"
+                size="small"
+                style={{ fontSize: 16 }}
+                icon={<MoreOutlined aria-hidden />}
+                aria-label={`${t('more')}: ${row.name}`}
+                disabled={locked}
+              />
+            </Dropdown>
+          </div>
+        );
+      },
     },
     {
       title: text.name,
       dataIndex: 'name',
       key: 'name',
-      render: (name: string, row) => (
-        <>
-          <Space size={8} wrap>
-            <span className="users-name">{name}</span>
-            {row.current && (
-              <Tag color="processing" bordered={false} style={{ margin: 0 }}>
-                {text.you}
-              </Tag>
-            )}
-          </Space>
-          {isMobile && (
-            <div className="users-status-inline">
-              <Space size={8} wrap>
-                {roleControl(row)}
-                {statusTag(row)}
-              </Space>
-            </div>
-          )}
-        </>
-      ),
+      align: 'center',
+      width: 220,
+      sorter: (a, b) => a.name.localeCompare(b.name),
+      render: (_v, row) => nameCell(row),
     },
-    // On a phone the role and status move under the name, so the table needs no sideways scroll.
-    ...(isMobile
-      ? []
-      : [
-          {
-            title: text.role,
-            key: 'role',
-            width: 200,
-            render: (_v: unknown, row: Account) => roleControl(row),
-          },
-          {
-            title: t('status'),
-            key: 'status',
-            width: 240,
-            render: (_v: unknown, row: Account) => statusTag(row),
-          },
-        ]),
+    {
+      title: text.role,
+      dataIndex: 'role',
+      key: 'role',
+      align: 'center',
+      width: 170,
+      sorter: (a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role],
+      render: (_v, row) => roleTag(row),
+    },
+    {
+      title: t('status'),
+      key: 'status',
+      align: 'center',
+      width: 150,
+      sorter: (a, b) => Number(a.status === 'pending') - Number(b.status === 'pending'),
+      render: (_v, row) => statusTag(row),
+    },
+    {
+      title: text.expires,
+      key: 'expires',
+      align: 'center',
+      width: 170,
+      render: (_v, row) =>
+        row.expiresAt ? (
+          <Tag color="orange">{formatExpiry(row.expiresAt)}</Tag>
+        ) : (
+          <Tag color="purple">∞</Tag>
+        ),
+    },
   ];
+  const tableScrollX = columns.reduce(
+    (sum, c) => sum + (typeof c.width === 'number' ? c.width : 0),
+    0,
+  );
 
   const pageClass = useMemo(() => {
     const classes = ['users-page'];
@@ -323,7 +387,12 @@ export default function UsersPage() {
     return classes.join(' ');
   }, [isDark, isUltra]);
 
-  const inviteNameValid = inviteName.trim() !== '';
+  const emptyState = (
+    <div className="card-empty">
+      <TeamOutlined aria-hidden style={{ fontSize: 32, marginBottom: 8 }} />
+      <div>{t('noData')}</div>
+    </div>
+  );
 
   return (
     <ConfigProvider theme={antdThemeConfig}>
@@ -400,37 +469,73 @@ export default function UsersPage() {
 
                   <Col span={24}>
                     <Card
-                      size="small"
                       hoverable
                       title={
-                        <div className="users-toolbar">
+                        <Space>
                           <Button
-                            aria-label={text.invite}
                             type="primary"
                             icon={<PlusOutlined aria-hidden />}
+                            aria-label={text.invite}
                             onClick={openInvite}
                           >
                             {!isMobile && text.invite}
                           </Button>
-                        </div>
+                          <Input
+                            value={searchKey}
+                            onChange={(e) => setSearchKey(e.target.value)}
+                            placeholder={t('search')}
+                            allowClear
+                            prefix={<SearchOutlined aria-hidden />}
+                            style={{ maxWidth: isMobile ? 160 : 200 }}
+                            aria-label={t('search')}
+                          />
+                        </Space>
                       }
                     >
-                      <Table<Account>
-                        dataSource={accounts}
-                        columns={columns}
-                        rowKey="id"
-                        size="small"
-                        pagination={false}
-                        scroll={isMobile ? undefined : { x: 'max-content' }}
-                        locale={{
-                          emptyText: (
-                            <div className="card-empty">
-                              <TeamOutlined aria-hidden style={{ fontSize: 32, marginBottom: 8 }} />
-                              <div>{t('noData')}</div>
-                            </div>
-                          ),
-                        }}
-                      />
+                      {isMobile ? (
+                        <div className="users-cards">
+                          {visibleAccounts.length === 0
+                            ? emptyState
+                            : visibleAccounts.map((row) => (
+                                <div key={row.id} className="users-card">
+                                  <div className="users-card-head">
+                                    {nameCell(row)}
+                                    {row.role !== 'owner' && (
+                                      <Dropdown
+                                        trigger={['click']}
+                                        placement="bottomRight"
+                                        menu={rowMenu(row, true)}
+                                      >
+                                        <Button
+                                          type="text"
+                                          size="small"
+                                          className="users-row-trigger"
+                                          icon={<MoreOutlined aria-hidden />}
+                                          aria-label={`${t('more')}: ${row.name}`}
+                                        />
+                                      </Dropdown>
+                                    )}
+                                  </div>
+                                  <div className="users-card-tags">
+                                    {roleTag(row)}
+                                    {statusTag(row)}
+                                    {expiry(row)}
+                                  </div>
+                                </div>
+                              ))}
+                        </div>
+                      ) : (
+                        <Table<Account>
+                          dataSource={visibleAccounts}
+                          columns={columns}
+                          rowKey="id"
+                          size="small"
+                          pagination={false}
+                          scroll={{ x: tableScrollX }}
+                          style={{ marginTop: 10 }}
+                          locale={{ emptyText: emptyState }}
+                        />
+                      )}
                     </Card>
                   </Col>
                 </Row>
@@ -460,7 +565,7 @@ export default function UsersPage() {
                 <Button
                   type="primary"
                   loading={inviteMut.isPending}
-                  disabled={!inviteNameValid}
+                  disabled={inviteName.trim() === ''}
                   onClick={confirmInvite}
                 >
                   {text.createLink}
@@ -511,6 +616,43 @@ export default function UsersPage() {
                   value={inviteRole}
                   options={roleOptions}
                   onChange={setInviteRole}
+                />
+              </Form.Item>
+            </Form>
+          )}
+        </Modal>
+
+        <Modal
+          open={editing !== null}
+          title={
+            <Space size={8}>
+              <EditOutlined aria-hidden />
+              {text.editUser}
+            </Space>
+          }
+          okText={t('save')}
+          cancelText={t('cancel')}
+          confirmLoading={roleMut.isPending}
+          onOk={saveEdit}
+          onCancel={() => setEditing(null)}
+          destroyOnHidden
+        >
+          {editing && (
+            <Form layout="vertical">
+              <Form.Item label={text.name} htmlFor={`${uid}-edit-name`}>
+                <Input id={`${uid}-edit-name`} value={editing.name} disabled />
+              </Form.Item>
+              <Form.Item
+                label={text.role}
+                htmlFor={`${uid}-edit-role`}
+                extra={editRole === 'admin' ? text.adminHint : text.managerHint}
+                style={{ marginBottom: 0 }}
+              >
+                <Select<AssignableRole>
+                  id={`${uid}-edit-role`}
+                  value={editRole}
+                  options={roleOptions}
+                  onChange={setEditRole}
                 />
               </Form.Item>
             </Form>

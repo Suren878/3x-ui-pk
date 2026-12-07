@@ -76,11 +76,26 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
-.users-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
+.users-page .ant-table,
+.users-page .ant-table-container {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.users-page .ant-table-thead > tr:first-child > *:first-child {
+  border-start-start-radius: 8px;
+}
+
+.users-page .ant-table-thead > tr:first-child > *:last-child {
+  border-start-end-radius: 8px;
+}
+
+.users-page .ant-table-tbody > tr:last-child > *:first-child {
+  border-end-start-radius: 8px;
+}
+
+.users-page .ant-table-tbody > tr:last-child > *:last-child {
+  border-end-end-radius: 8px;
 }
 
 .users-page .card-empty {
@@ -93,12 +108,86 @@
   gap: 8px;
 }
 
-.users-name {
-  font-weight: 500;
+.users-action-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
 
-.users-status-inline {
-  margin-top: 6px;
+.users-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.users-name {
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Phone layout: one card per user, as the inbounds list does. */
+.users-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.users-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 10px;
+  background: var(--ant-color-fill-quaternary);
+}
+
+.users-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.users-card-head .users-name-cell {
+  flex: 1;
+}
+
+.users-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.users-card-tags .ant-tag {
+  margin: 0;
+}
+
+.users-page .users-row-trigger {
+  font-size: 22px;
+}
+
+@media (max-width: 768px) {
+  .users-page .ant-card-head {
+    padding: 0 12px;
+    min-height: 44px;
+  }
+
+  .users-page .ant-card-head-title {
+    padding: 8px 0;
+  }
+
+  .users-page .ant-card-body {
+    padding: 8px;
+  }
 }
 
 .users-invite-result {
