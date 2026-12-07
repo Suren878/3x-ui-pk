@@ -135,7 +135,9 @@ export default function BackupModal({
                 >
                   {t('pages.index.importKeepHostSettings')}
                 </Checkbox>
-                <div className="backup-description">{t('pages.index.importKeepHostSettingsDesc')}</div>
+                <div className="backup-description">
+                  {t('pages.index.importKeepHostSettingsDesc')}
+                </div>
               </div>
             </div>
           </>

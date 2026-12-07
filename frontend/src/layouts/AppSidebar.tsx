@@ -198,7 +198,8 @@ export default function AppSidebar() {
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
   const panelVersion = window.X_UI_CUR_VER || '';
   const usersTitle = i18n?.language?.startsWith('ru') ? 'Пользователи' : 'Users';
-  const canManageUsers = window.X_UI_PASSKEY_ROLE === 'owner' || window.X_UI_PASSKEY_ROLE === 'admin';
+  const canManageUsers =
+    window.X_UI_PASSKEY_ROLE === 'owner' || window.X_UI_PASSKEY_ROLE === 'admin';
 
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [
